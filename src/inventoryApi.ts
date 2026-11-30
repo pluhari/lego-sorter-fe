@@ -38,6 +38,7 @@ async function request(path: string, options?: RequestInit): Promise<unknown> {
     }
     throw new Error(message)
   }
+  if (response.status === 204) return undefined
   try {
     return await response.json()
   } catch {
@@ -68,3 +69,6 @@ async function savePart(path: string, method: string, body: NewPart | PartUpdate
 
 export const createPart = (part: NewPart) => savePart('/api/inventory', 'POST', part)
 export const updatePart = (id: number, part: PartUpdate) => savePart(`/api/inventory/${id}`, 'PATCH', part)
+export async function deletePart(id: number): Promise<void> {
+  await request(`/api/inventory/${id}`, { method: 'DELETE' })
+}

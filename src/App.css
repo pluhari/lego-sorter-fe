@@ -9,3 +9,4 @@
 .part-thumbnail-button{padding:0;cursor:zoom-in}.part-preview{position:fixed;z-index:100;width:min(360px,calc(100vw - 24px),calc(100vh - 24px));aspect-ratio:1;background:#fff;border:1px solid #dce1d7;border-radius:8px;box-shadow:0 8px 28px #26332633;padding:8px;pointer-events:none}.part-preview img{width:100%;height:100%;object-fit:contain}
 .quantity-pill.out-of-stock{background:#ebebe8;color:#60645e}.quantity-pill.out-of-stock small{color:#60645e}
 .catalog-status{margin:18px 0 0;font-size:11px;line-height:1.5;color:#687466}.catalog-status p{margin:0 0 8px}.catalog-status .text-button{font-size:11px}
+.row-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px}.delete-button{display:inline-grid;place-items:center;width:32px;height:32px;padding:0;background:none;border:0;border-radius:4px;color:#9c4c3b}.delete-button:hover:not(:disabled){background:#f8eae6}
