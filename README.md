@@ -30,4 +30,5 @@ appear first. Results remain paginated. Refresh reloads changes made elsewhere.
 Part names, part catalog search, and atomic quantity increments are not
 available in the current backend API. Images require a backend image catalog import.
 
-Run `npm run lint` and `npm run build` to check changes.
+Run `npm run test`, `npm run lint`, and `npm run build` to check changes.
+The frontend tests use mocked API responses and do not require a running backend.

@@ -41,8 +41,9 @@ This file applies to developers and agents working in the frontend repository. T
 ## Verification and handoff
 
 - Use `npm ci` for reproducible installation from the lockfile and `npm run dev` for development; package.json is the source of available commands.
-- After code changes run `npm run lint` and `npm run build`; the build currently also runs `tsc -b` for type checking. Vite's development transformation alone does not replace type checking.
-- Verify affected behavior in proportion to the risk; for UI changes, use a browser where possible, including keyboard and error states. Add behavior-focused tests where they prevent meaningful regressions; there is currently no test command, so do not claim one exists.
+- After code changes run `npm run test`, `npm run lint`, and `npm run build`; the build also runs `tsc -b` for type checking. Vite's development transformation alone does not replace type checking.
+- Use Vitest unit tests for nontrivial frontend logic and React Testing Library component tests for important user workflows and error states. Test observable behavior; mock API responses so these tests need neither a running backend nor real inventory data.
+- Backend integration tests cover backend persistence and API behavior; they do not replace frontend component tests. Add full-stack browser tests only when a specific risk warrants them. For UI changes, also verify in a browser where possible, including keyboard and error states.
 - Report the checks performed and any limitations. Do not commit, push, or modify user data without authorization.
 
 ## References
