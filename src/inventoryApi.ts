@@ -4,9 +4,10 @@ export type InventoryPart = {
   colorId: number
   quantity: number
   location: string | null
+  imageUrl: string | null
 }
 
-export type NewPart = Omit<InventoryPart, 'id'>
+export type NewPart = Omit<InventoryPart, 'id' | 'imageUrl'>
 export type PartUpdate = Pick<InventoryPart, 'quantity'> & { location: string }
 
 function isPart(value: unknown): value is InventoryPart {
@@ -15,6 +16,7 @@ function isPart(value: unknown): value is InventoryPart {
   return Number.isInteger(part.id) && typeof part.partNumber === 'string'
     && Number.isInteger(part.colorId) && Number.isInteger(part.quantity)
     && (part.location === null || typeof part.location === 'string')
+    && (part.imageUrl === null || typeof part.imageUrl === 'string')
 }
 
 async function request(path: string, options?: RequestInit): Promise<unknown> {
@@ -43,10 +45,15 @@ async function request(path: string, options?: RequestInit): Promise<unknown> {
   }
 }
 
-export async function listParts(offset: number, signal: AbortSignal): Promise<InventoryPart[]> {
-  const data = await request(`/api/inventory?offset=${offset}&limit=50`, { signal })
-  if (!Array.isArray(data) || !data.every(isPart)) throw new Error('The API returned an invalid inventory list.')
-  return data
+export async function listParts(signal: AbortSignal): Promise<InventoryPart[]> {
+  const parts: InventoryPart[] = []
+  const limit = 100
+  for (let offset = 0; ; offset += limit) {
+    const data = await request(`/api/inventory?offset=${offset}&limit=${limit}`, { signal })
+    if (!Array.isArray(data) || !data.every(isPart)) throw new Error('The API returned an invalid inventory list.')
+    parts.push(...data)
+    if (data.length < limit) return parts
+  }
 }
 
 async function savePart(path: string, method: string, body: NewPart | PartUpdate): Promise<InventoryPart> {

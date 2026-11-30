@@ -2,6 +2,12 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createPart, listParts, updatePart } from './inventoryApi'
 import type { InventoryPart } from './inventoryApi'
+import { searchInventory } from './inventorySearch'
+import { ColorPicker } from './ColorPicker'
+import { InventoryColor } from './InventoryColor'
+import { PartThumbnail } from './PartThumbnail'
+import { loadColorCatalog, refreshColorCatalog } from './colorCatalogApi'
+import type { ColorCatalog } from './colorCatalogApi'
 import './App.css'
 
 const pageSize = 50
@@ -10,6 +16,7 @@ const maxInt = 2147483647
 function App() {
   const [parts, setParts] = useState<InventoryPart[]>([])
   const [offset, setOffset] = useState(0)
+  const [query, setQuery] = useState('')
   const [reload, setReload] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -21,10 +28,15 @@ function App() {
   const [location, setLocation] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [catalog, setCatalog] = useState<ColorCatalog | null>(null)
+  const [catalogLoading, setCatalogLoading] = useState(true)
+  const [catalogRefreshing, setCatalogRefreshing] = useState(false)
+  const [catalogError, setCatalogError] = useState('')
+  const [catalogReload, setCatalogReload] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
-    listParts(offset, controller.signal).then((items) => {
+    listParts(controller.signal).then((items) => {
       setParts(items)
       setLoadError('')
       setLoading(false)
@@ -34,17 +46,49 @@ function App() {
       setLoading(false)
     })
     return () => controller.abort()
-  }, [offset, reload])
+  }, [reload])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    loadColorCatalog(controller.signal).then((result) => {
+      setCatalog(result)
+      setCatalogError('')
+      setCatalogLoading(false)
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setCatalogError(error instanceof Error ? error.message : 'Could not load the color catalog.')
+      setCatalogLoading(false)
+    })
+    return () => controller.abort()
+  }, [catalogReload])
+
+  async function refreshCatalog() {
+    setCatalogRefreshing(true)
+    setCatalogError('')
+    try {
+      await refreshColorCatalog()
+      const result = await loadColorCatalog()
+      setCatalog(result)
+    } catch (error: unknown) {
+      setCatalogError(error instanceof Error ? error.message : 'Could not refresh the color catalog.')
+    } finally {
+      setCatalogRefreshing(false)
+    }
+  }
+
+  const colors = catalog?.colors ?? []
+  const colorsById = new Map(colors.map((color) => [color.id, color]))
+  const matches = searchInventory(parts, query)
+  const visibleParts = matches.slice(offset, offset + pageSize)
 
   function refresh() {
+    setOffset(0)
     setLoading(true)
     setLoadError('')
     setReload((value) => value + 1)
   }
 
   function changePage(nextOffset: number) {
-    setLoading(true)
-    setLoadError('')
     setOffset(nextOffset)
   }
 
@@ -78,19 +122,25 @@ function App() {
       setSaveError('Enter a part number and valid non-negative whole numbers for color ID and quantity.')
       return
     }
+    if (!editing && !colorsById.has(color)) {
+      setSaveError('Select a color from the current catalog.')
+      return
+    }
     setSaving(true)
     setSaveError('')
     setMessage('')
     try {
       if (editing) {
-        await updatePart(editing.id, { quantity: count, location: location.trim() })
+        const updated = await updatePart(editing.id, { quantity: count, location: location.trim() })
+        setParts((current) => current.map((part) => part.id === updated.id ? updated : part))
+        setOffset(0)
         setMessage('Inventory entry updated.')
       } else {
-        await createPart({ partNumber: partNumber.trim(), colorId: color, quantity: count, location: location.trim() || null })
+        const created = await createPart({ partNumber: partNumber.trim(), colorId: color, quantity: count, location: location.trim() || null })
+        setParts((current) => [...current, created])
         setMessage('Inventory entry added.')
       }
       resetForm()
-      refresh()
     } catch (error: unknown) {
       setSaveError(error instanceof Error ? error.message : 'Could not save the entry.')
     } finally {
@@ -112,12 +162,16 @@ function App() {
 
         <div className="workspace">
           <section className="inventory" aria-labelledby="inventory-title">
-            <div className="section-heading"><div><p className="eyebrow">THE COLLECTION</p><h2 id="inventory-title">Inventory <span className="heading-dot">.</span></h2></div><button className="text-button" type="button" onClick={refresh} disabled={loading}>↻ <span>Refresh</span></button></div>
+            <div className="section-heading"><div><p className="eyebrow">THE COLLECTION</p><h2 id="inventory-title">Inventory <span className="heading-dot">.</span></h2></div><button className="text-button" type="button" onClick={refresh} disabled={loading || saving}>↻ <span>Refresh</span></button></div>
+            <div className="search-field">
+              <label htmlFor="inventory-search">Search inventory</label>
+              <input id="inventory-search" type="search" placeholder="Part number, color ID or location" value={query} onChange={(event) => { setQuery(event.target.value); setOffset(0) }} />
+            </div>
             <div className="list-meta"><span>YOUR PARTS</span><span>PAGE {Math.floor(offset / pageSize) + 1}</span></div>
             {message && <p className="notice success" role="status">{message}</p>}
-            {loading ? <div className="empty-state" role="status">Loading your inventory…</div> : loadError ? <div className="empty-state" role="alert"><p>{loadError}</p><button className="secondary-button" type="button" onClick={refresh}>Try again</button></div> : parts.length === 0 ? <div className="empty-state"><span className="empty-icon" aria-hidden="true">✳</span><h3>{offset === 0 ? 'Your collection starts here' : 'No entries on this page'}</h3><p>{offset === 0 ? 'Add your first part using the form to start building your inventory.' : 'Go back to see earlier entries.'}</p></div> :
-              <div className="table-wrap"><table><thead><tr><th>PART NUMBER</th><th>COLOR ID</th><th>QUANTITY</th><th>LOCATION</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{parts.map((part) => <tr key={part.id}><td><strong>{part.partNumber}</strong><small>Entry #{part.id}</small></td><td>{part.colorId}</td><td><span className="quantity-pill">{part.quantity} <small>pcs</small></span></td><td>{part.location || <span className="muted">—</span>}</td><td><button className="edit-button" type="button" onClick={() => edit(part)} aria-label={`Edit ${part.partNumber}, entry ${part.id}`}>Edit <span aria-hidden="true">↗</span></button></td></tr>)}</tbody></table></div>}
-            <div className="pagination"><span>Showing {parts.length ? `${offset + 1}–${offset + parts.length}` : '0'} entries</span><div><button type="button" onClick={() => changePage(Math.max(0, offset - pageSize))} disabled={offset === 0 || loading}>← Previous</button><button type="button" onClick={() => changePage(offset + pageSize)} disabled={parts.length < pageSize || loading}>Next →</button></div></div>
+            {loading ? <div className="empty-state" role="status">Loading your inventory…</div> : loadError ? <div className="empty-state" role="alert"><p>{loadError}</p><button className="secondary-button" type="button" onClick={refresh}>Try again</button></div> : matches.length === 0 ? <div className="empty-state"><span className="empty-icon" aria-hidden="true">✳</span><h3>{query.trim() ? 'No matching parts' : 'Your collection starts here'}</h3><p>{query.trim() ? 'Try another part number, color ID or location.' : 'Add your first part using the form to start building your inventory.'}</p></div> :
+              <div className="table-wrap"><table><thead><tr><th>PART NUMBER</th><th>COLOR</th><th>QUANTITY</th><th>LOCATION</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{visibleParts.map((part) => <tr key={part.id}><td><div className="part-cell"><PartThumbnail imageUrl={part.imageUrl} partNumber={part.partNumber} /><span><strong>{part.partNumber}</strong><small>Entry #{part.id}</small></span></div></td><td><InventoryColor id={part.colorId} colorsById={colorsById} /></td><td><span className={part.quantity === 0 ? 'quantity-pill out-of-stock' : 'quantity-pill'}>{part.quantity} <small>pcs{part.quantity === 0 && ' · Out of stock'}</small></span></td><td>{part.location || <span className="muted">—</span>}</td><td><button className="edit-button" type="button" onClick={() => edit(part)} aria-label={`Edit ${part.partNumber}, entry ${part.id}`}>Edit <span aria-hidden="true">↗</span></button></td></tr>)}</tbody></table></div>}
+            <div className="pagination"><span aria-live="polite">{!loading && !loadError ? `Showing ${visibleParts.length ? `${offset + 1}–${offset + visibleParts.length}` : '0'} of ${matches.length} entries` : ''}</span><div><button type="button" onClick={() => changePage(Math.max(0, offset - pageSize))} disabled={offset === 0 || loading || !!loadError}>← Previous</button><button type="button" onClick={() => changePage(offset + pageSize)} disabled={offset + pageSize >= matches.length || loading || !!loadError}>Next →</button></div></div>
           </section>
 
           <aside className="form-card" aria-labelledby="form-title">
@@ -127,16 +181,19 @@ function App() {
             <form onSubmit={submit}>
               <label htmlFor="partNumber">Part number <span>REQUIRED</span></label>
               <input id="partNumber" placeholder="e.g. 3001" value={partNumber} onChange={(e) => setPartNumber(e.target.value)} maxLength={100} required disabled={!!editing || saving} />
-              <label htmlFor="colorId">Color ID <span>REQUIRED</span></label>
-              <input id="colorId" type="number" min="0" max={maxInt} step="1" placeholder="e.g. 4" value={colorId} onChange={(e) => setColorId(e.target.value)} required disabled={!!editing || saving} />
-              <p className="field-hint">Enter a Rebrickable color ID.</p>
+              <div className="catalog-status">
+                <p>{catalogLoading ? 'Loading color catalog…' : !catalog ? 'Color catalog is unavailable.' : catalog.lastUpdatedAt ? `Color catalog updated ${new Date(catalog.lastUpdatedAt).toLocaleString()}` : 'Color catalog has not been initialized.'}</p>
+                <button className="secondary-button" type="button" onClick={refreshCatalog} disabled={catalogLoading || catalogRefreshing || saving}>{catalogRefreshing ? 'Refreshing…' : 'Refresh catalog'}</button>
+                {catalogError && <p className="notice error" role="alert">{catalogError}{!catalog && <button className="text-button" type="button" onClick={() => { setCatalogLoading(true); setCatalogReload((value) => value + 1) }}> Retry loading</button>}</p>}
+              </div>
+              <ColorPicker value={colorId} onChange={setColorId} colors={colors} disabled={!!editing || saving || catalogLoading || catalogRefreshing || !catalog?.lastUpdatedAt || colors.length === 0} />
               <label htmlFor="quantity">Total quantity <span>REQUIRED</span></label>
               <input id="quantity" type="number" min="0" max={maxInt} step="1" placeholder="e.g. 17" value={quantity} onChange={(e) => setQuantity(e.target.value)} required disabled={saving} />
               {editing && <p className="field-hint">This sets the total; it does not add to it.</p>}
               <label htmlFor="location">Location <span>OPTIONAL</span></label>
               <input id="location" placeholder="e.g. A3" value={location} onChange={(e) => setLocation(e.target.value)} maxLength={100} disabled={saving} />
               {saveError && <p className="notice error" role="alert">{saveError}</p>}
-              <button className="primary-button" disabled={saving} type="submit">{saving ? 'Saving…' : editing ? 'Save changes' : 'Add to inventory'} <span aria-hidden="true">→</span></button>
+              <button className="primary-button" disabled={saving || loading || !!loadError || (!editing && (catalogLoading || catalogRefreshing || !catalog?.lastUpdatedAt || colors.length === 0))} type="submit">{saving ? 'Saving…' : editing ? 'Save changes' : 'Add to inventory'} <span aria-hidden="true">→</span></button>
               {editing && <button className="cancel-button" type="button" onClick={resetForm} disabled={saving}>Cancel editing</button>}
             </form>
             <p className="form-footer"><span>✳</span> Small pieces. Big possibilities.</p>
