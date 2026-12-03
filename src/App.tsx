@@ -6,6 +6,7 @@ import { searchInventory } from './inventorySearch'
 import { ColorPicker } from './ColorPicker'
 import { InventoryColor } from './InventoryColor'
 import { PartThumbnail } from './PartThumbnail'
+import { CameraPanel } from './CameraPanel'
 import { loadColorCatalog, refreshColorCatalog } from './colorCatalogApi'
 import type { ColorCatalog } from './colorCatalogApi'
 import './App.css'
@@ -35,6 +36,7 @@ function App() {
   const [catalogRefreshing, setCatalogRefreshing] = useState(false)
   const [catalogError, setCatalogError] = useState('')
   const [catalogReload, setCatalogReload] = useState(0)
+  const [cameraOpen, setCameraOpen] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -181,6 +183,8 @@ function App() {
           <div className="heading-detail" aria-hidden="true"><span>01 / INVENTORY</span><div className="brick-art"><i /><i /><i /><i /></div></div>
         </div>
 
+        {!cameraOpen && <button className="secondary-button camera-open" type="button" disabled={loading || saving || deletingId !== null} onClick={() => setCameraOpen(true)}>Camera entry</button>}
+        {cameraOpen && <CameraPanel parts={parts} colors={colors} onClose={() => setCameraOpen(false)} onSaved={(saved) => { setParts((current) => current.some((part) => part.id === saved.id) ? current.map((part) => part.id === saved.id ? saved : part) : [...current, saved]); setMessage('Inventory entry updated from camera.'); setOffset(0) }} />}
         <div className="workspace">
           <section className="inventory" aria-labelledby="inventory-title">
             <div className="section-heading"><div><p className="eyebrow">THE COLLECTION</p><h2 id="inventory-title">Inventory <span className="heading-dot">.</span></h2></div><button className="text-button" type="button" onClick={refresh} disabled={loading || saving || deletingId !== null}>↻ <span>Refresh</span></button></div>
