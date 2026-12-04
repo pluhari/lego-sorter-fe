@@ -6,7 +6,9 @@ export type SetMatch = {
 }
 export type MissingPart = { partNumber: string; colorId: number; requiredQuantity: number; ownedQuantity: number; missingQuantity: number }
 export type SetPage = { items: SetMatch[]; total: number; offset: number; limit: number }
-export type SetDetail = { set: SetMatch; missingParts: MissingPart[] }
+export type PartLocation = { entryId: number; location: string | null; quantity: number }
+export type SetPart = { partNumber: string; colorId: number; requiredQuantity: number; ownedQuantity: number; missingQuantity: number; imageUrl: string | null; locations: PartLocation[] }
+export type SetDetail = { set: SetMatch; missingParts: MissingPart[]; parts: SetPart[] }
 
 export class BuildableError extends Error {
   code: string | null
@@ -32,6 +34,14 @@ function isMissing(value: unknown): value is MissingPart {
   return isRecord(value) && typeof value.partNumber === 'string' && nonnegative(value.colorId)
     && nonnegative(value.requiredQuantity) && nonnegative(value.ownedQuantity)
     && nonnegative(value.missingQuantity) && value.missingQuantity > 0
+}
+function isSetPart(value: unknown): value is SetPart {
+  return isRecord(value) && typeof value.partNumber === 'string' && nonnegative(value.colorId)
+    && nonnegative(value.requiredQuantity) && value.requiredQuantity > 0 && nonnegative(value.ownedQuantity)
+    && nonnegative(value.missingQuantity) && (value.imageUrl === null || typeof value.imageUrl === 'string')
+    && Array.isArray(value.locations) && value.locations.every((location: unknown) =>
+      isRecord(location) && nonnegative(location.entryId) && (location.location === null || typeof location.location === 'string')
+      && nonnegative(location.quantity) && location.quantity > 0)
 }
 async function get(path: string, signal: AbortSignal): Promise<unknown> {
   let response: Response
@@ -63,8 +73,10 @@ export async function listBuildableSets(source: StockSource, threshold: number, 
 }
 export async function getBuildableSet(setNumber: string, source: StockSource, signal: AbortSignal): Promise<SetDetail> {
   const data = await get(`/api/buildable-sets/${encodeURIComponent(setNumber)}?source=${source}`, signal)
+  if (isRecord(data) && !('parts' in data)) throw new BuildableError('The backend does not provide the parts list. Start the updated backend and retry.')
   if (!isRecord(data) || !isSet(data.set) || !Array.isArray(data.missingParts) || !data.missingParts.every(isMissing)) {
     throw new BuildableError('The API returned invalid set details.')
   }
-  return { set: data.set, missingParts: data.missingParts }
+  if (!Array.isArray(data.parts) || !data.parts.every(isSetPart)) throw new BuildableError('The API returned invalid set details.')
+  return { set: data.set, missingParts: data.missingParts, parts: data.parts }
 }

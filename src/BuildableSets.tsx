@@ -5,6 +5,8 @@ import type { SetDetail, SetPage, StockSource } from './buildableSetsApi'
 import { loadColorCatalog } from './colorCatalogApi'
 import type { CatalogColor } from './colorCatalogApi'
 import { InventoryColor } from './InventoryColor'
+import { PartThumbnail } from './PartThumbnail'
+import { pickLocations } from './pickLocations'
 import './BuildableSets.css'
 
 const pageSize = 25
@@ -124,7 +126,14 @@ export function BuildableSets() {
       <div className="set-detail-heading"><h2 id="detail-heading" tabIndex={-1} ref={(node) => { if (node) node.focus() }}>Set details · {selected}</h2><button className="secondary-button" type="button" onClick={closeDetail}>Close details</button></div>
       {detailState === 'loading' && <p role="status">Loading set details…</p>}
       {detailState === 'error' && <div role="alert"><p>{detailError}</p><button className="secondary-button" type="button" onClick={() => { setDetailState('loading'); setDetailReload((value) => value + 1) }}>Retry details</button></div>}
-      {detailState === 'success' && detail && <><h3>{detail.set.name}</h3>{detail.missingParts.length === 0 ? <p>No missing parts.</p> : <div className="table-wrap"><table><thead><tr><th>PART NUMBER</th><th>COLOR</th><th>REQUIRED</th><th>OWNED</th><th>MISSING</th></tr></thead><tbody>{detail.missingParts.map((part) => <tr key={`${part.partNumber}:${part.colorId}`}><td>{part.partNumber}</td><td><InventoryColor id={part.colorId} colorsById={colorsById} /></td><td>{part.requiredQuantity}</td><td>{part.ownedQuantity}</td><td>{part.missingQuantity}</td></tr>)}</tbody></table></div>}</>}
+      {detailState === 'success' && detail && <div key={detail.set.setNumber + source}><h3>{detail.set.name}</h3><p>Parts for 1 copy</p>
+        <details open={detail.set.matchedPieces > 0}><summary>Available parts · {detail.parts.reduce((sum, part) => sum + Math.min(part.requiredQuantity, part.ownedQuantity), 0)} pieces</summary>
+          <div className="table-wrap"><table><thead><tr><th>PART NUMBER</th><th>COLOR</th><th>REQUIRED</th><th>TO COLLECT</th><th>LOCATIONS</th></tr></thead><tbody>{detail.parts.filter((part) => part.ownedQuantity > 0).map((part) => <tr key={`${part.partNumber}:${part.colorId}`}><td><div className="part-cell"><PartThumbnail imageUrl={part.imageUrl} partNumber={part.partNumber} /><strong>{part.partNumber}</strong></div></td><td><InventoryColor id={part.colorId} colorsById={colorsById} /></td><td>{part.requiredQuantity}</td><td>{Math.min(part.requiredQuantity, part.ownedQuantity)}</td><td>{pickLocations(part.locations, part.requiredQuantity).map((bin) => <div key={bin.location ?? '__unassigned__'}>{bin.location ?? 'No location recorded'}: {bin.take > 0 ? `take ${bin.take} of ${bin.quantity}` : `${bin.quantity} in stock`}</div>)}</td></tr>)}</tbody></table></div>
+        </details>
+        <details open={detail.set.missingPieces > 0}><summary>Missing parts · {detail.parts.reduce((sum, part) => sum + part.missingQuantity, 0)} pieces</summary>
+          <div className="table-wrap"><table><thead><tr><th>PART NUMBER</th><th>COLOR</th><th>REQUIRED</th><th>OWNED</th><th>MISSING</th></tr></thead><tbody>{detail.parts.filter((part) => part.missingQuantity > 0).map((part) => <tr key={`${part.partNumber}:${part.colorId}`}><td><div className="part-cell"><PartThumbnail imageUrl={part.imageUrl} partNumber={part.partNumber} /><strong>{part.partNumber}</strong></div></td><td><InventoryColor id={part.colorId} colorsById={colorsById} /></td><td>{part.requiredQuantity}</td><td>{part.ownedQuantity}</td><td>{part.missingQuantity}</td></tr>)}</tbody></table></div>
+        </details>
+      </div>}
     </section>}
   </main>
 }

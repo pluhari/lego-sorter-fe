@@ -8,6 +8,8 @@ const lighthouse = { setNumber: '30023-1', name: 'Lighthouse', year: 2011, image
 const bee = { setNumber: '30022-1', name: 'Bee', year: 2011, imageUrl: 'https://example.com/bee.jpg', inventoryVersion: 1, requiredPieces: 23, matchedPieces: 22, missingPieces: 1, coveragePercent: 95.65, buildableCopies: 0 }
 const near = { ...bee, setNumber: 'near-1', name: 'Near complete', coveragePercent: 99.99 }
 const deficit = { partNumber: '43337', colorId: 40, requiredQuantity: 2, ownedQuantity: 1, missingQuantity: 1 }
+const beeParts = [{ ...deficit, imageUrl: null, locations: [{ entryId: 1, location: 'A1', quantity: 1 }] }, { partNumber: '85080', colorId: 4, requiredQuantity: 21, ownedQuantity: 21, missingQuantity: 0, imageUrl: null, locations: [{ entryId: 2, location: 'B2', quantity: 21 }] }]
+const lighthouseParts = [{ partNumber: '85080', colorId: 4, requiredQuantity: 25, ownedQuantity: 50, missingQuantity: 0, imageUrl: null, locations: [{ entryId: 10, location: 'A1', quantity: 30 }, { entryId: 25, location: 'B2', quantity: 20 }] }]
 function json(data: unknown, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }) }
 let fetchMock: ReturnType<typeof vi.fn>
 
@@ -18,8 +20,8 @@ beforeEach(() => {
     if (url === '/api/catalog/colors') return Promise.resolve(json({ colors: [], lastUpdatedAt: null }))
     if (url.startsWith('/api/inventory?')) return Promise.resolve(json([]))
     if (url.startsWith('/api/buildable-sets?')) return Promise.resolve(json({ items: [lighthouse, bee, near], total: 3, offset: 0, limit: 25 }))
-    if (url.startsWith('/api/buildable-sets/30022-1?')) return Promise.resolve(json({ set: bee, missingParts: [deficit] }))
-    if (url.startsWith('/api/buildable-sets/30023-1?')) return Promise.resolve(json({ set: lighthouse, missingParts: [] }))
+    if (url.startsWith('/api/buildable-sets/30022-1?')) return Promise.resolve(json({ set: bee, missingParts: [deficit], parts: beeParts }))
+    if (url.startsWith('/api/buildable-sets/30023-1?')) return Promise.resolve(json({ set: lighthouse, missingParts: [], parts: lighthouseParts }))
     return Promise.reject(new Error(`Unexpected request ${url}`))
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -54,9 +56,10 @@ describe('buildable sets', () => {
     render(<BuildableSets />)
     const button = await screen.findByRole('button', { name: 'View details for Bee 30022-1' })
     await user.click(button)
-    expect(await screen.findByText('43337')).toBeInTheDocument()
+    expect(await screen.findByText('Missing parts · 1 pieces')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('/api/buildable-sets/30022-1?source=inventory', expect.anything())
-    const row = screen.getByRole('row', { name: /43337/ })
+    const section = screen.getByText('Missing parts · 1 pieces').closest('details')!
+    const row = within(section).getByRole('row', { name: /43337/ })
     expect(within(row).getByText('ID 40')).toBeInTheDocument()
     expect(within(row).getByText('2')).toBeInTheDocument()
     expect(within(row).getAllByText('1')).toHaveLength(2)
@@ -68,7 +71,37 @@ describe('buildable sets', () => {
     const user = userEvent.setup()
     render(<BuildableSets />)
     await user.click(await screen.findByRole('button', { name: 'View details for Lighthouse 30023-1' }))
-    expect(await screen.findByText('No missing parts.')).toBeInTheDocument()
+    expect(await screen.findByText('Missing parts · 0 pieces')).toBeInTheDocument()
+    expect(screen.getByText('Available parts · 25 pieces')).toBeInTheDocument()
+    expect(screen.getByText('A1: take 25 of 30')).toBeInTheDocument()
+  })
+
+  it('explains that an older backend must be updated when parts are absent', async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === '/api/catalog/colors') return Promise.resolve(json({ colors: [], lastUpdatedAt: null }))
+      if (url.startsWith('/api/buildable-sets/30023-1?')) return Promise.resolve(json({ set: lighthouse, missingParts: [] }))
+      return Promise.resolve(json({ items: [lighthouse], total: 1, offset: 0, limit: 25 }))
+    })
+    const user = userEvent.setup()
+    render(<BuildableSets />)
+    await user.click(await screen.findByRole('button', { name: 'View details for Lighthouse 30023-1' }))
+    expect(await screen.findByText(/Start the updated backend/)).toBeInTheDocument()
+  })
+
+  it('shows a fully absent part only in the missing section', async () => {
+    const absent = { partNumber: 'missing-part', colorId: 40, requiredQuantity: 1, ownedQuantity: 0, missingQuantity: 1, imageUrl: null, locations: [] }
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === '/api/catalog/colors') return Promise.resolve(json({ colors: [], lastUpdatedAt: null }))
+      if (url.startsWith('/api/buildable-sets/30022-1?')) return Promise.resolve(json({ set: bee, missingParts: [absent], parts: [absent] }))
+      return Promise.resolve(json({ items: [bee], total: 1, offset: 0, limit: 25 }))
+    })
+    const user = userEvent.setup()
+    render(<BuildableSets />)
+    await user.click(await screen.findByRole('button', { name: 'View details for Bee 30022-1' }))
+    const row = await screen.findByRole('row', { name: /missing-part/ })
+    expect(row.closest('details')?.querySelector('summary')).toHaveTextContent('Missing parts · 1 pieces')
   })
 
   it('paginates on the server and resets the offset and detail for committed filters', async () => {
@@ -117,7 +150,7 @@ describe('buildable sets', () => {
     render(<BuildableSets />)
     await user.click(await screen.findByRole('button', { name: 'View details for Bee 30022-1' }))
     await user.click(screen.getByRole('button', { name: '100% only' }))
-    await act(async () => resolveDetail(json({ set: bee, missingParts: [deficit] })))
+    await act(async () => resolveDetail(json({ set: bee, missingParts: [deficit], parts: beeParts })))
     expect(screen.queryByText('43337')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Close details' })).not.toBeInTheDocument()
   })
