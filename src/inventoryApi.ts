@@ -10,7 +10,7 @@ export type InventoryPart = {
 export type NewPart = Omit<InventoryPart, 'id' | 'imageUrl'>
 export type PartUpdate = Pick<InventoryPart, 'quantity'> & { location: string }
 
-function isPart(value: unknown): value is InventoryPart {
+export function isPart(value: unknown): value is InventoryPart {
   if (typeof value !== 'object' || value === null) return false
   const part = value as Record<string, unknown>
   return Number.isInteger(part.id) && typeof part.partNumber === 'string'

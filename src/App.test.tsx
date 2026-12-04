@@ -38,6 +38,15 @@ async function openApp() {
 }
 
 describe('inventory', () => {
+  it('opens photo analysis while inventory and color catalog are still loading', async () => {
+    fetchMock.mockImplementation(() => new Promise(() => {}))
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Analyze photo' }))
+    expect(screen.getByRole('region', { name: 'Analyze photo' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Choose a JPEG')).toBeInTheDocument()
+  })
+
   it('filters entries and shows out-of-stock status', async () => {
     const user = await openApp()
     expect(screen.getByText('pcs · Out of stock')).toBeInTheDocument()
