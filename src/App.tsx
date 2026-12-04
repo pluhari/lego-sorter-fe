@@ -8,6 +8,7 @@ import { InventoryColor } from './InventoryColor'
 import { PartThumbnail } from './PartThumbnail'
 import { CameraPanel } from './CameraPanel'
 import { PhotoRecognitionPanel } from './PhotoRecognitionPanel'
+import { BuildableSets } from './BuildableSets'
 import { loadColorCatalog, refreshColorCatalog } from './colorCatalogApi'
 import type { ColorCatalog } from './colorCatalogApi'
 import './App.css'
@@ -15,7 +16,7 @@ import './App.css'
 const pageSize = 50
 const maxInt = 2147483647
 
-function App() {
+function InventoryApp() {
   const [parts, setParts] = useState<InventoryPart[]>([])
   const [offset, setOffset] = useState(0)
   const [query, setQuery] = useState('')
@@ -233,6 +234,23 @@ function App() {
       <footer><span>BRICKKEEPER <span className="footer-dot">●</span> YOUR COLLECTION, ORGANIZED</span><span>MADE FOR THE LOVE OF BUILDING</span></footer>
     </div>
   )
+}
+
+function App() {
+  const [hash, setHash] = useState(window.location.hash)
+  useEffect(() => {
+    const update = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
+  const buildable = hash === '#/buildable-sets'
+  return <>
+    <nav className="main-nav" aria-label="Main navigation">
+      <a href="#/" aria-current={!buildable ? 'page' : undefined}>Inventory</a>
+      <a href="#/buildable-sets" aria-current={buildable ? 'page' : undefined}>Buildable sets</a>
+    </nav>
+    {buildable ? <BuildableSets /> : <InventoryApp />}
+  </>
 }
 
 export default App
